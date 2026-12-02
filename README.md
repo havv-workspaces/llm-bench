@@ -2,7 +2,7 @@
 
 CLI đo phần cứng và benchmark suy luận LLM cục bộ (tokens/giây, RAM đỉnh, độ trễ theo mô hình × mức lượng tử hoá), ghi kết quả ra `capacity.json`.
 
-> Trạng thái: khung dự án, chưa có mã. Kiến trúc tổng thể nằm ở README của repo `workspaces`.
+> Trạng thái: probe, runner llama.cpp (mock-tested), CLI và schema v1 đã có; chưa chạy benchmark thật. Cách dùng: [docs/usage.md](docs/usage.md), schema: [docs/schema.md](docs/schema.md). Kiến trúc tổng thể nằm ở README của repo `workspaces`.
 
 ## Cấu trúc
 
