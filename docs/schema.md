@@ -1,7 +1,7 @@
 # capacity.json schema v1
 
 Contract between `llm-bench` (writer) and `agentdeck` / `workspaces-mcp` (readers).
-Definition: `schema/capacity.schema.json` (JSON Schema 2020-12). Examples: `examples/`.
+Definition: `schema/capacity.schema.json` (JSON Schema 2020-12; no `$id` until a real repo URL exists). Examples: `examples/`.
 
 Default location: `~/.llm-bench/capacity.json` (proposed; overridable by CLI flag).
 
@@ -19,7 +19,7 @@ Default location: `~/.llm-bench/capacity.json` (proposed; overridable by CLI fla
 | `schemaVersion` | string | yes | Semver, e.g. `1.0.0`. This schema accepts major 1 only. |
 | `generatedAt` | string | yes | When the report was produced (UTC). |
 | `tool.name`, `tool.version` | string | yes | Producer, e.g. `llm-bench` / `0.1.0`. |
-| `machine.id` | string | yes | First 16 hex chars of sha256 of a machine identifier. Never the hostname. |
+| `machine.id` | string | yes | First 16 hex chars of sha256 of the machine GUID (Windows MachineGuid). Never the hostname. |
 | `machine.os` | string | yes | OS name and version. |
 | `machine.cpu.model` | string | yes | CPU brand string. |
 | `machine.cpu.physicalCores`, `logicalCores` | int | yes | Core counts. |
@@ -32,6 +32,7 @@ Default location: `~/.llm-bench/capacity.json` (proposed; overridable by CLI fla
 | `machine.gpu[].vramTotalBytes`, `vramFreeBytes` | int | no | VRAM. |
 | `machine.gpu[].driver` | string | no | Driver version. |
 | `runtime.name`, `version`, `backend` | string | yes | e.g. `llama.cpp`, `b4000`, `cuda`/`cpu`. |
+| `runtime.params` | object | no | Run parameters: `threads` (int >=1), `nCtx` (context tokens, int >=1), `nGpuLayers` (int >=0); unknown keys allowed. |
 | `results[]` | array | yes | One entry per model x quant. |
 | `results[].model`, `quant` | string | yes | Model name and quantization (e.g. `Q4_K_M`). |
 | `results[].fileSizeBytes` | int | yes | Model file size. |
@@ -47,7 +48,9 @@ Default location: `~/.llm-bench/capacity.json` (proposed; overridable by CLI fla
 | `metrics.latencyMs.p50`, `p95` | number | yes | Per-request latency percentiles. |
 | `recommendations.parallelAgents.safe` | int | yes | Conservative concurrent agent processes. |
 | `recommendations.parallelAgents.max` | int | yes | Upper bound before swap/OOM risk. |
-| `recommendations.parallelAgents.basis` | string | yes | How it was computed (available RAM, sampled per-agent RSS). |
+| `recommendations.parallelAgents.availableRamBytes` | int | yes | RAM available when computed (bytes). Required: v1 is not yet released, so structured inputs are part of the contract. |
+| `recommendations.parallelAgents.agentRssBytes` | int | yes | Sampled RSS of one agent process (bytes), the per-agent cost used. |
+| `recommendations.parallelAgents.basis` | string | yes | Human-readable description of how safe/max were computed (informational only; readers use the numeric fields). |
 | `recommendations.models[]` | array | yes | `{model, quant, reason}` suggested models. |
 | `recommendations.notes[]` | string[] | yes | Free-form remarks. |
 

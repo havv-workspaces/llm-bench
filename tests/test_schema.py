@@ -83,3 +83,20 @@ def test_required_top_level_fields(field: str) -> None:
 def test_no_compaction_thresholds_in_schema() -> None:
     props = SCHEMA["properties"]["recommendations"]["properties"]
     assert set(props) == {"parallelAgents", "models", "notes"}
+
+
+def test_parallel_agents_requires_structured_fields() -> None:
+    for field in ("availableRamBytes", "agentRssBytes"):
+        doc = _full()
+        del doc["recommendations"]["parallelAgents"][field]
+        assert _errors(doc)
+
+
+def test_runtime_params_optional_and_open() -> None:
+    doc = _full()
+    del doc["runtime"]["params"]
+    assert _errors(doc) == []
+    doc["runtime"]["params"] = {"threads": 2, "nCtx": 2048, "nGpuLayers": 0, "flashAttn": True}
+    assert _errors(doc) == []
+    doc["runtime"]["params"]["nCtx"] = 0
+    assert _errors(doc)

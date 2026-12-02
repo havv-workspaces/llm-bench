@@ -34,7 +34,12 @@
   "runtime": {
     "name": "llama.cpp",
     "version": "b4000",
-    "backend": "cuda"
+    "backend": "cuda",
+    "params": {
+      "threads": 8,
+      "nCtx": 4096,
+      "nGpuLayers": 99
+    }
   },
   "results": [
     {

@@ -22,7 +22,12 @@
   "runtime": {
     "name": "llama.cpp",
     "version": "b4000",
-    "backend": "cpu"
+    "backend": "cpu",
+    "params": {
+      "threads": 4,
+      "nCtx": 4096,
+      "nGpuLayers": 0
+    }
   },
   "results": [
     {
@@ -48,7 +53,9 @@
     "parallelAgents": {
       "safe": 2,
       "max": 3,
-      "basis": "8 GB available RAM; sampled agent process RSS ~350 MB"
+      "basis": "8 GB available RAM; sampled agent process RSS ~350 MB",
+      "availableRamBytes": 8589934592,
+      "agentRssBytes": 367001600
     },
     "models": [
       {
