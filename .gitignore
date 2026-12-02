@@ -12,3 +12,6 @@ dist/
 .env.*
 !.env.example
 .gitnexus/
+models/
+*.gguf
+*.onnx
