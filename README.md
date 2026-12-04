@@ -1,20 +1,65 @@
 # llm-bench
 
-CLI đo phần cứng và benchmark suy luận LLM cục bộ (tokens/giây, RAM đỉnh, độ trễ theo mô hình × mức lượng tử hoá), ghi kết quả ra `capacity.json`.
+CLI đo phần cứng (CPU, RAM, GPU tuỳ chọn) và benchmark suy luận LLM cục bộ ở nhiều mức lượng tử hoá (tokens/giây, độ trễ token đầu, RAM đỉnh). Kết quả ghi ra `capacity.json` theo schema có `schemaVersion`, kèm **khuyến nghị tự tính**: số agent chạy song song an toàn trên máy này, và model/quant nên dùng.
 
-> Trạng thái: probe, runner llama.cpp (mock-tested), CLI và schema v1 đã có; chưa chạy benchmark thật. Cách dùng: [docs/usage.md](docs/usage.md), schema: [docs/schema.md](docs/schema.md). Kiến trúc tổng thể nằm ở README của repo `workspaces`.
+`capacity.json` là hợp đồng với hai công cụ khác: **agentdeck** (hiển thị) và **workspaces-mcp** (`get_capacity`) chỉ đọc file này; llm-bench là nơi duy nhất định nghĩa schema (`schema/capacity.schema.json`).
+
+## Trạng thái
+
+- Đã có: probe phần cứng, runner llama.cpp (bọc binary `llama-bench`), CLI, schema v1, tính khuyến nghị, tải model có kiểm sha256. 66 test (không cần mạng, không cần model).
+- Đã chạy thật trên máy Windows: `llm-bench probe` (nhận CPU, RAM, GPU NVIDIA, machine id).
+- **Chưa kiểm chứng**: chưa chạy benchmark thật với model. Tên trường JSON của `llama-bench` (`n_prompt`, `n_gen`, `avg_ts`, `model_n_params`) được viết theo hiểu biết sẵn có và chỉ kiểm bằng mock; cần chạy thật một lần để xác nhận. Các ngưỡng khuyến nghị (70% cho `safe`, 85% RAM, 1,2x VRAM, 5 và 10 tokens/s) là mặc định chưa hiệu chỉnh.
+- llm-bench không tự tải binary hay model; mọi tải xuống phải gọi tường minh (`llm-bench fetch`).
+
+## Cài đặt
+
+Yêu cầu Python 3.12+.
+
+| Hệ điều hành | Lệnh |
+|---|---|
+| Windows (PowerShell) | `python -m venv .venv; .venv\Scripts\pip install -e ".[dev]"` |
+| macOS / Linux | `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"` |
+
+Cần cài editable (`-e`) vì schema được đọc từ thư mục `schema/` của repo. Kiểm tra: `pytest && ruff check . && black --check .`. Các lệnh dưới đây chạy bằng `.venv\Scripts\llm-bench` (Windows) hoặc `.venv/bin/llm-bench` (macOS/Linux), hoặc kích hoạt venv trước.
+
+## Lệnh
+
+| Lệnh | Việc |
+|---|---|
+| `llm-bench probe` | In khối `machine` (CPU, RAM, GPU nếu có, machine id đã băm). Không có GPU hay driver thì `gpu: []`, thoát mã 0. |
+| `llm-bench run --model M.gguf --quant Q4_K_M` | Đo một model, gộp vào `capacity.json` (cùng model + quant thì thay), tính lại khuyến nghị. |
+| `llm-bench show` | Tóm tắt dễ đọc. |
+| `llm-bench validate` | Kiểm tra theo schema (thoát mã 1 nếu sai, kể cả major lạ). |
+| `llm-bench recommend` | Tính lại khuyến nghị từ kết quả sẵn có và trạng thái máy hiện tại. |
+| `llm-bench fetch --url U --sha256 H --dest P` | Tải model tường minh, kiểm sha256 (chỉ https hoặc file URL). |
+
+Cờ thường dùng: `--out` (mặc định `~/.llm-bench/capacity.json`), `--runs`, `--warmup`, `--threads`, `--ctx`, `--n-predict`, `--n-gpu-layers`, `--llama-bench <đường dẫn>`. `--runner fake` cho số giả xác định, không chạy model (để thử luồng).
+
+Hướng dẫn chạy benchmark thật từng bước (tải llama.cpp prebuilt, tải model GGUF, chạy nhiều mức quant): [docs/usage.md](docs/usage.md).
+
+## Khuyến nghị (`recommendations`)
+
+- `parallelAgents`: số agent song song an toàn (`safe`) và tối đa (`max`), tính từ RAM khả dụng, trừ phần chừa cho hệ điều hành, chia cho mức RAM của một tiến trình agent. Mức này đo từ các tiến trình `claude`/`node`/`playwright` đang chạy (chỉ theo tên tiến trình, không đọc dòng lệnh); không có thì dùng mặc định cấu hình được và `basis` ghi rõ.
+- `models`: với mỗi model, quant lớn nhất vừa RAM/VRAM mà đạt tốc độ tối thiểu.
+- Không có ngưỡng compact/clear ở đây: phần đó thuộc agentdeck và plugin session-handoff.
 
 ## Cấu trúc
 
 ```
-src/llm_bench/              probe phần cứng, runner (llama.cpp / ONNX), ghi capacity.json
-schema/capacity.schema.json hợp đồng dữ liệu cho agentdeck và workspaces-mcp
+src/llm_bench/   probe.py (phần cứng), runner.py (Runner + FakeRunner, thống kê), llama_cpp.py (bọc llama-bench),
+                 capacity.py (ghi atomic + validate), recommend.py, fetch.py, cli.py
+schema/capacity.schema.json   hợp đồng dữ liệu (schemaVersion semver)
+docs/            usage.md (cách chạy, cách đo), schema.md (từng trường, đơn vị, tương thích)
 tests/
 ```
 
-## Ghi chú
+## Quy tắc tương thích
 
-Máy không có GPU vẫn đo được CPU và RAM; GPU là phần tuỳ chọn.
+MINOR chỉ thêm trường tuỳ chọn; MAJOR đổi tên, xoá hoặc thêm trường bắt buộc. Reader bỏ qua trường lạ và từ chối major lạ. Đổi shape phải hỏi chủ repo trước và cập nhật ví dụ, test, rồi báo agentdeck và workspaces-mcp. Chi tiết: [docs/schema.md](docs/schema.md).
+
+## Quyền riêng tư
+
+Không ghi hostname hay tên người dùng vào `capacity.json`: machine id là sha256 cắt 16 ký tự của machine GUID; tên model lấy từ tên file (hoặc `--name`), đường dẫn model không được ghi.
 
 ## Giấy phép
 
