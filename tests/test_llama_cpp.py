@@ -103,3 +103,62 @@ def test_fetch_rejects_bad_scheme_and_digest(tmp_path: Path) -> None:
         fetch("http://example.invalid/x", "0" * 64, tmp_path / "x")
     with pytest.raises(FetchError):
         fetch("https://example.invalid/x", "zz", tmp_path / "x")
+
+
+class _FakeProc:
+    def __init__(self, rss: int, dead_after: int | None = None) -> None:
+        self.rss, self.dead_after, self.reads = rss, dead_after, 0
+
+    def oneshot(self):  # type: ignore[no-untyped-def]
+        import contextlib
+
+        return contextlib.nullcontext()
+
+    def memory_info(self):  # type: ignore[no-untyped-def]
+        import types
+
+        import psutil
+
+        if self.dead_after is not None and self.reads >= self.dead_after:
+            raise psutil.NoSuchProcess(1)
+        self.reads += 1
+        return types.SimpleNamespace(rss=self.rss)
+
+
+def test_tree_sampler_caches_children_and_tolerates_exit() -> None:
+    from llm_bench.llama_cpp import _TreeRssSampler
+
+    root, stable, dying = _FakeProc(100), _FakeProc(10), _FakeProc(1000, dead_after=1)
+    calls = {"n": 0}
+
+    def children(recursive: bool = False) -> list[_FakeProc]:
+        calls["n"] += 1
+        return [stable, dying]
+
+    root.children = children  # type: ignore[attr-defined]
+    s = _TreeRssSampler(__import__("os").getpid(), refresh_every=3)
+    s._root = root  # type: ignore[assignment]
+    got = [s.sample() for _ in range(6)]
+    assert got[0] == 1110  # peak is not lost: first sample sees the whole tree
+    assert got[1:] == [110] * 5  # dying child dropped without raising
+    assert calls["n"] == 2  # refreshed at samples 0 and 3 only
+
+
+def test_tree_sampler_sees_real_child() -> None:
+    import subprocess
+    import sys
+
+    from llm_bench.llama_cpp import _TreeRssSampler
+
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        import os
+
+        s = _TreeRssSampler(os.getpid(), refresh_every=1)
+        import psutil
+
+        own = psutil.Process().memory_info().rss
+        assert s.sample() > own  # includes the child's RSS
+    finally:
+        child.kill()
+        child.wait()

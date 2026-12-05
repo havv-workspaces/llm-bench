@@ -44,6 +44,49 @@ class ExecResult:
 ExecFn = Callable[[list[str]], ExecResult]
 
 
+class _TreeRssSampler:
+    """Sum RSS of a process and its descendants.
+
+    `children(recursive=True)` walks the whole process table and dominates sampling cost, so
+    the child list is cached and only rebuilt every `refresh_every` samples; between
+    refreshes only the cached processes are read. A child that spawned and exited between
+    refreshes is missed, but any long-lived worker (what dominates peak RSS) is picked up
+    within `refresh_every * poll` seconds.
+    """
+
+    def __init__(self, pid: int, refresh_every: int = 10) -> None:
+        self._root = psutil.Process(pid)
+        self._refresh_every = max(1, refresh_every)
+        self._children: list[psutil.Process] = []
+        self._count = 0
+
+    @staticmethod
+    def _rss(proc: psutil.Process) -> int:
+        with proc.oneshot():
+            return int(proc.memory_info().rss)
+
+    def sample(self) -> int:
+        """Return current tree RSS in bytes; raises psutil.Error if the root is gone."""
+        if self._count % self._refresh_every == 0:
+            try:
+                self._children = self._root.children(recursive=True)
+            except psutil.Error:
+                self._children = []
+        self._count += 1
+        rss = self._rss(self._root)
+        alive: list[psutil.Process] = []
+        for child in self._children:
+            try:
+                rss += self._rss(child)
+            except psutil.NoSuchProcess:
+                continue
+            except psutil.Error:
+                pass
+            alive.append(child)
+        self._children = alive
+        return rss
+
+
 def default_exec(cmd: list[str], poll_s: float = 0.05) -> ExecResult:
     """Run cmd, sampling RSS of the process tree with psutil to find the peak."""
     peak = 0
@@ -54,16 +97,13 @@ def default_exec(cmd: list[str], poll_s: float = 0.05) -> ExecResult:
     ):
         proc = subprocess.Popen(cmd, stdout=out, stderr=err)
         try:
-            ps = psutil.Process(proc.pid)
+            sampler: _TreeRssSampler | None = _TreeRssSampler(proc.pid)
         except psutil.Error:
-            ps = None
+            sampler = None
         while proc.poll() is None:
-            if ps is not None:
+            if sampler is not None:
                 try:
-                    rss = ps.memory_info().rss
-                    for child in ps.children(recursive=True):
-                        rss += child.memory_info().rss
-                    peak = max(peak, rss)
+                    peak = max(peak, sampler.sample())
                 except psutil.Error:
                     pass
             time.sleep(poll_s)
