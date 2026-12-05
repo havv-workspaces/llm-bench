@@ -1,0 +1,30 @@
+name: ci
+
+# Tests, lint and format check on every push to dev and on pull requests. Versions are bumped by
+# `devctl promote` (no bot commits on dev); the release workflow publishes from main.
+on:
+  push:
+    branches: [dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"   # editable: the schema is read from the repo's schema/ folder
+      - run: pytest
+      - run: ruff check .
+      - run: black --check .

@@ -2,14 +2,15 @@ name: release
 
 # Daily at 02:17 UTC (and on demand): if the version on the default branch has no tag yet, publish a
 # GitHub Release for it (this also creates the tag). Does nothing when the version is already released.
-# Scheduled workflows only run on the default branch, so merge dev into main to ship a version.
+# The same checks as ci.yml run before anything is published.
+# Scheduled workflows only run on the default branch, so promote dev to main (devctl promote) to ship a version.
 on:
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
@@ -18,8 +19,10 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # gh release create
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - name: Decide
@@ -33,6 +36,18 @@ jobs:
             echo "go=true" >> "$GITHUB_OUTPUT"
             echo "tag=v${ver}" >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        if: steps.v.outputs.go == 'true'
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+        if: steps.v.outputs.go == 'true'
+      - run: pytest
+        if: steps.v.outputs.go == 'true'
+      - run: ruff check .
+        if: steps.v.outputs.go == 'true'
+      - run: black --check .
+        if: steps.v.outputs.go == 'true'
       - name: Publish release
         if: steps.v.outputs.go == 'true'
         env:
