@@ -21,3 +21,6 @@ models/
 # machine-local agent instructions
 AGENTS.md
 CLAUDE.md
+# local agent notes
+docs/handoff/
+docs/superpowers/
