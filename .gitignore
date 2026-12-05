@@ -15,3 +15,6 @@ dist/
 models/
 *.gguf
 *.onnx
+
+# local Claude Code settings (never publish)
+.claude/
